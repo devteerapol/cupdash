@@ -1,0 +1,19 @@
+# systemd service — คัดลอกไปที่ /etc/systemd/system/cupdash.service
+[Unit]
+Description=CupCare Owner Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/cupdash
+ExecStart=/usr/local/bin/cupdash
+Restart=always
+RestartSec=3
+User=cupdash
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

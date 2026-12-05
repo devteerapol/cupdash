@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>CupCare · Owner</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <!-- เข้าสู่ระบบ -->
+    <section id="login" class="login" hidden>
+      <form id="login-form" class="login-card" autocomplete="on">
+        <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true"></span>CupCare <span class="brand-sub">Owner</span></div>
+        <p class="muted">แดชบอร์ดสำหรับเจ้าของระบบ</p>
+        <label class="field">
+          <span>รหัสผ่าน</span>
+          <input id="password" type="password" name="password" autocomplete="current-password" required autofocus />
+        </label>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button id="login-btn" type="submit" class="btn-primary">เข้าสู่ระบบ</button>
+      </form>
+    </section>
+
+    <!-- แดชบอร์ด -->
+    <div id="app" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand"><span class="brand-mark" aria-hidden="true"></span>CupCare <span class="brand-sub">Owner</span></div>
+          <span id="live" class="live" data-state="connecting" role="status" aria-live="polite">
+            <span class="live-dot" aria-hidden="true"></span><span id="live-text">กำลังเชื่อมต่อ</span>
+          </span>
+          <div class="spacer"></div>
+          <div class="segmented" role="tablist" aria-label="ช่วงเวลา">
+            <button type="button" role="tab" data-days="7">7 วัน</button>
+            <button type="button" role="tab" data-days="30">30 วัน</button>
+            <button type="button" role="tab" data-days="90">90 วัน</button>
+          </div>
+          <button id="theme" type="button" class="icon-btn" aria-label="สลับโหมดสว่าง/มืด" title="สลับโหมดสว่าง/มืด">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" /></svg>
+          </button>
+          <button id="logout" type="button" class="icon-btn" aria-label="ออกจากระบบ" title="ออกจากระบบ">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="page">
+        <section class="kpis" aria-label="ตัวเลขสรุป">
+          <article class="kpi" id="kpi-cups">
+            <h2>แก้วที่รับ</h2>
+            <p class="kpi-value"><span data-num>–</span><small>ใบ</small></p>
+            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+          </article>
+          <article class="kpi" id="kpi-members">
+            <h2>สมาชิกที่ใช้งาน</h2>
+            <p class="kpi-value"><span data-num>–</span><small data-of></small></p>
+            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+          </article>
+          <article class="kpi" id="kpi-redeemed">
+            <h2>คะแนนที่ถูกใช้</h2>
+            <p class="kpi-value"><span data-num>–</span><small>คะแนน</small></p>
+            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+          </article>
+          <article class="kpi" id="kpi-outstanding">
+            <h2>คะแนนคงค้างในระบบ</h2>
+            <p class="kpi-value"><span data-num>–</span><small>คะแนน</small></p>
+            <p class="kpi-meta"><span data-sub></span></p>
+          </article>
+        </section>
+
+        <section class="card chart-card">
+          <div class="card-head">
+            <div>
+              <h2>แก้วที่รับต่อวัน</h2>
+              <p class="muted" id="series-caption"></p>
+            </div>
+            <button type="button" class="link-btn" id="series-table-toggle" aria-expanded="false">ดูเป็นตาราง</button>
+          </div>
+          <div class="chart" id="series-chart" role="img" aria-label="กราฟจำนวนแก้วที่รับต่อวัน"></div>
+          <div class="table-wrap" id="series-table" hidden></div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>ช่วงเวลาที่มีคนใช้เครื่อง</h2>
+                <p class="muted">จำนวนแก้วตามวันและชั่วโมง</p>
+              </div>
+            </div>
+            <div class="heatmap" id="heatmap"></div>
+            <div class="scale" id="heatmap-scale" aria-hidden="true"></div>
+          </section>
+
+          <section class="card feed-card">
+            <div class="card-head">
+              <div>
+                <h2>ความเคลื่อนไหวล่าสุด</h2>
+                <p class="muted">อัปเดตทันทีเมื่อมีการแลกแก้วหรือใช้คะแนน</p>
+              </div>
+            </div>
+            <ol class="feed" id="feed"></ol>
+          </section>
+        </div>
+
+        <div class="grid-3">
+          <section class="card">
+            <div class="card-head"><h2>เครื่องรับแก้ว</h2></div>
+            <ul class="bars" id="machines"></ul>
+          </section>
+          <section class="card">
+            <div class="card-head"><h2>สิทธิประโยชน์ยอดนิยม</h2></div>
+            <ul class="bars" id="rewards"></ul>
+          </section>
+          <section class="card">
+            <div class="card-head"><h2>ระดับสมาชิก</h2></div>
+            <div id="tiers"></div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>สมาชิก</h2>
+              <p class="muted" id="members-caption"></p>
+            </div>
+            <input id="member-search" class="search" type="search" placeholder="ค้นหาชื่อ / Member ID / เบอร์" aria-label="ค้นหาสมาชิก" />
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="members">
+              <thead>
+                <tr>
+                  <th data-sort="name">สมาชิก</th>
+                  <th data-sort="cups" class="num">แก้ว</th>
+                  <th data-sort="earned" class="num">ได้คะแนน</th>
+                  <th data-sort="redeemed" class="num">ใช้ไป</th>
+                  <th data-sort="balance" class="num">คงเหลือ</th>
+                  <th data-sort="last_at" class="num">ล่าสุด</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="foot muted" id="foot"></p>
+      </main>
+    </div>
+
+    <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

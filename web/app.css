@@ -1,0 +1,864 @@
+/* CupCare Owner Dashboard — มินิมอล: พื้นเรียบ เส้นบาง สีเน้นเฉพาะข้อมูล
+   แอนิเมชันใช้แค่ transform / opacity เพื่อความลื่น และหยุดทั้งหมดเมื่อผู้ใช้ตั้ง "ลดการเคลื่อนไหว" */
+
+:root {
+  color-scheme: light;
+  --bg: #f6f7f6;
+  --surface: #ffffff;
+  --surface-2: #f0f2f1;
+  --line: #e6e9e7;
+  --text: #191919;
+  --text-2: #5f6661;
+  --text-3: #8b928d;
+  --brand: #087f5b;
+  --brand-soft: #e6f5ef;
+  --series-1: #257de0; /* แก้ว / ข้อมูลหลัก */
+  --series-2: #f47230; /* ใช้คะแนน */
+  --seq-0: #eef2f6;
+  --seq-1: #cce3fd;
+  --seq-2: #9dc8f7;
+  --seq-3: #6aabf1;
+  --seq-4: #338ced;
+  --seq-5: #2370cd;
+  --seq-6: #1757ac;
+  --seq-7: #0e3d7e;
+  --ord-1: #84b9f3; /* Bronze */
+  --ord-2: #2370cd; /* Silver */
+  --ord-3: #0e3d7e; /* Gold */
+  --good: #0aac23;
+  --good-text: #006c10;
+  --critical: #dc3c3d;
+  --shadow: 0 1px 2px rgb(16 24 20 / 0.04), 0 8px 24px -12px rgb(16 24 20 / 0.08);
+  --radius: 18px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111312;
+  --surface: #191b1a;
+  --surface-2: #222524;
+  --line: #2b2f2d;
+  --text: #efefef;
+  --text-2: #a3aaa5;
+  --text-3: #767d78;
+  --brand: #2fbf8a;
+  --brand-soft: #16302a;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --seq-0: #232729;
+  --seq-1: #0e3d7e;
+  --seq-2: #0f4a96;
+  --seq-3: #1757ac;
+  --seq-4: #2370cd;
+  --seq-5: #338ced;
+  --seq-6: #6aabf1;
+  --seq-7: #b6d5f8;
+  --ord-1: #1757ac;
+  --ord-2: #338ced;
+  --ord-3: #9dc8f7;
+  --good-text: #3ad15a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.82rem;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- แบรนด์ ---------- */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  font-size: 1.02rem;
+  white-space: nowrap;
+}
+.brand-lg {
+  font-size: 1.35rem;
+}
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--brand) url('/favicon.svg') center / cover;
+}
+.brand-sub {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.login-card {
+  width: min(100%, 360px);
+  display: grid;
+  gap: 1rem;
+  padding: 2rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  animation: rise 0.5s var(--ease) both;
+}
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+.field input,
+.search {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.field input:focus,
+.search:focus {
+  outline: none;
+  border-color: var(--brand);
+  background: var(--surface);
+}
+.btn-primary {
+  border: 0;
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 500;
+  transition: transform 0.15s var(--ease), opacity 0.2s;
+}
+.btn-primary:active {
+  transform: scale(0.98);
+}
+.btn-primary:disabled {
+  opacity: 0.6;
+}
+.error {
+  margin: 0;
+  color: var(--critical);
+  font-size: 0.85rem;
+}
+
+/* ---------- แถบบน ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.topbar-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+}
+.spacer {
+  flex: 1;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.live-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.live[data-state='live'] .live-dot,
+.live[data-state='poll'] .live-dot {
+  background: var(--good);
+}
+.live[data-state='live'] .live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--good);
+  animation: ping 2s var(--ease) infinite;
+}
+.live[data-state='offline'] .live-dot {
+  background: var(--critical);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9px;
+  font-size: 0.82rem;
+  color: var(--text-2);
+  transition: background-color 0.25s var(--ease), color 0.25s;
+}
+.segmented button[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-2);
+  transition: background-color 0.2s, color 0.2s;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-2);
+  border-radius: 8px;
+}
+.link-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+/* ---------- เนื้อหา ---------- */
+.page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.card,
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.15rem 1.25rem;
+  min-width: 0;
+  animation: rise 0.55s var(--ease) both;
+}
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+.kpi:nth-child(2) {
+  animation-delay: 40ms;
+}
+.kpi:nth-child(3) {
+  animation-delay: 80ms;
+}
+.kpi:nth-child(4) {
+  animation-delay: 120ms;
+}
+.kpi h2 {
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.kpi-value {
+  margin: 0.35rem 0 0.25rem;
+  font-size: 2.1rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-value small {
+  margin-left: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+.kpi-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+  color: var(--text-2);
+}
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.delta svg {
+  width: 12px;
+  height: 12px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+/* ---------- กราฟเส้น/พื้นที่ ---------- */
+.chart {
+  position: relative;
+  height: 260px;
+  touch-action: pan-y;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.axis text {
+  fill: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.grid line.base {
+  stroke: color-mix(in srgb, var(--text-3) 55%, transparent);
+}
+.series-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.crosshair {
+  stroke: var(--text-3);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.focus-dot {
+  fill: var(--series-1);
+  stroke: var(--surface);
+  stroke-width: 2;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.chart.hovering .crosshair,
+.chart.hovering .focus-dot {
+  opacity: 1;
+}
+
+/* ---------- Heatmap ---------- */
+.heatmap {
+  display: grid;
+  grid-template-columns: 2.2rem repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.heatmap .cell {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  transition: background-color 0.4s var(--ease), transform 0.15s var(--ease);
+}
+.heatmap .cell:hover {
+  transform: scale(1.25);
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.heatmap .row-label {
+  align-self: center;
+}
+.heatmap .col-label {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.scale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 0.75rem;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.scale i {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+.scale span {
+  margin: 0 0.35rem;
+}
+
+/* ---------- ฟีดความเคลื่อนไหว ---------- */
+.feed-card {
+  display: flex;
+  flex-direction: column;
+}
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 330px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.feed li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.feed li:last-child {
+  border-bottom: 0;
+}
+.feed li.new {
+  animation: slide-in 0.6s var(--ease) both, flash 1.8s var(--ease);
+}
+.feed .body {
+  min-width: 0;
+}
+.feed .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--series-1);
+}
+.feed .dot.redeem {
+  background: var(--series-2);
+}
+.feed .title {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feed .sub {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feed .pts {
+  text-align: right;
+  font-weight: 500;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.feed .pts small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.72rem;
+  color: var(--text-3);
+}
+
+/* ---------- แถบแนวนอน ---------- */
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+.bars li {
+  display: grid;
+  gap: 0.3rem;
+}
+.bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+.bar-head .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-head .val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--series-1);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.7s var(--ease);
+}
+.bar-fill.alt {
+  background: var(--series-2);
+}
+.bar-sub {
+  font-size: 0.75rem;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.status-dot.good {
+  background: var(--good);
+}
+.empty {
+  color: var(--text-3);
+  font-size: 0.85rem;
+  padding: 1rem 0;
+  text-align: center;
+}
+
+/* ---------- ระดับสมาชิก (แถบแบ่งส่วน) ---------- */
+.stack {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.stack span {
+  height: 100%;
+  border-radius: 4px;
+  transition: flex-grow 0.7s var(--ease);
+}
+.legend {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.legend .val {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.legend .pct {
+  width: 3.2rem;
+  text-align: right;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- ตาราง ---------- */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 -0.25rem;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.table th,
+.table td {
+  padding: 0.6rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table th {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--text-3);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.table th[data-sort] {
+  cursor: pointer;
+  user-select: none;
+}
+.table th[data-sort]:hover {
+  color: var(--text);
+}
+.table th[aria-sort]::after {
+  content: ' ↓';
+}
+.table th[aria-sort='ascending']::after {
+  content: ' ↑';
+}
+.table .num {
+  text-align: right;
+}
+.table tbody tr {
+  transition: background-color 0.15s;
+}
+.table tbody tr:hover {
+  background: var(--surface-2);
+}
+.table .member-id {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-3);
+}
+.search {
+  width: min(100%, 280px);
+  padding: 0.5rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+/* ---------- Tooltip ---------- */
+.tooltip {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.35);
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+.tooltip b {
+  font-weight: 600;
+}
+
+.foot {
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+/* ---------- Skeleton ระหว่างโหลดครั้งแรก ---------- */
+.loading [data-num] {
+  color: transparent;
+  background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2));
+  background-size: 200% 100%;
+  border-radius: 8px;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes flash {
+  0% {
+    background: var(--brand-soft);
+  }
+}
+@keyframes ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ---------- จอเล็ก ---------- */
+@media (max-width: 1024px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    padding: 0.6rem 1rem;
+  }
+  .segmented {
+    order: 10;
+    width: 100%;
+  }
+  .segmented button {
+    flex: 1;
+  }
+  .page {
+    padding: 1rem 0.75rem 2rem;
+  }
+  .kpi-value {
+    font-size: 1.7rem;
+  }
+  .heatmap .col-label:nth-child(odd) {
+    visibility: hidden;
+  }
+  .card-head {
+    flex-wrap: wrap;
+  }
+  .search {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* สีจากคลาส (CSP ไม่อนุญาต style="..." ใน HTML) */
+.c-ord-1 { background: var(--ord-1); }
+.c-ord-2 { background: var(--ord-2); }
+.c-ord-3 { background: var(--ord-3); }
+.c-seq-0 { background: var(--seq-0); }
+.c-seq-1 { background: var(--seq-1); }
+.c-seq-2 { background: var(--seq-2); }
+.c-seq-3 { background: var(--seq-3); }
+.c-seq-4 { background: var(--seq-4); }
+.c-seq-5 { background: var(--seq-5); }
+.c-seq-6 { background: var(--seq-6); }
+.c-seq-7 { background: var(--seq-7); }
