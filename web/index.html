@@ -9,15 +9,18 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>
     <!-- เข้าสู่ระบบ -->
     <section id="login" class="login" hidden>
       <form id="login-form" class="login-card" autocomplete="on">
-        <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true"></span>CupCare <span class="brand-sub">Owner</span></div>
-        <p class="muted">แดชบอร์ดสำหรับเจ้าของระบบ</p>
+        <span class="login-logo" aria-hidden="true"></span>
+        <div>
+          <h1 class="login-title">CupCare <span>Owner</span></h1>
+          <p class="muted">เข้าสู่แดชบอร์ดเจ้าของระบบ</p>
+        </div>
         <label class="field">
           <span>รหัสผ่าน</span>
           <input id="password" type="password" name="password" autocomplete="current-password" required autofocus />
@@ -36,11 +39,6 @@
             <span class="live-dot" aria-hidden="true"></span><span id="live-text">กำลังเชื่อมต่อ</span>
           </span>
           <div class="spacer"></div>
-          <div class="segmented" role="tablist" aria-label="ช่วงเวลา">
-            <button type="button" role="tab" data-days="7">7 วัน</button>
-            <button type="button" role="tab" data-days="30">30 วัน</button>
-            <button type="button" role="tab" data-days="90">90 วัน</button>
-          </div>
           <button id="theme" type="button" class="icon-btn" aria-label="สลับโหมดสว่าง/มืด" title="สลับโหมดสว่าง/มืด">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" /></svg>
           </button>
@@ -51,26 +49,57 @@
       </header>
 
       <main class="page">
+        <section class="hero">
+          <div>
+            <p class="hero-date" id="hero-date"></p>
+            <h1 class="hero-title" id="hero-title">ภาพรวม</h1>
+          </div>
+          <div class="segmented" role="tablist" aria-label="ช่วงเวลา">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" role="tab" data-days="7">7 วัน</button>
+            <button type="button" role="tab" data-days="30">30 วัน</button>
+            <button type="button" role="tab" data-days="90">90 วัน</button>
+          </div>
+        </section>
+
         <section class="kpis" aria-label="ตัวเลขสรุป">
-          <article class="kpi" id="kpi-cups">
-            <h2>แก้วที่รับ</h2>
+          <article class="kpi kpi-hero" id="kpi-cups">
+            <div class="kpi-top">
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14l-1.6 15.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8L5 4Z" /><path d="M5.6 9h12.8" /></svg></span>
+              <h2>แก้วที่รับ</h2>
+              <span class="kpi-delta" data-delta></span>
+            </div>
             <p class="kpi-value"><span data-num>–</span><small>ใบ</small></p>
-            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+            <p class="kpi-meta" data-sub></p>
+            <div class="spark" data-spark aria-hidden="true"></div>
           </article>
           <article class="kpi" id="kpi-members">
-            <h2>สมาชิกที่ใช้งาน</h2>
+            <div class="kpi-top">
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5" /></svg></span>
+              <h2>สมาชิกที่ใช้งาน</h2>
+              <span class="kpi-delta" data-delta></span>
+            </div>
             <p class="kpi-value"><span data-num>–</span><small data-of></small></p>
-            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+            <p class="kpi-meta" data-sub></p>
+            <div class="meter" aria-hidden="true"><span data-meter></span></div>
           </article>
           <article class="kpi" id="kpi-redeemed">
-            <h2>คะแนนที่ถูกใช้</h2>
+            <div class="kpi-top">
+              <span class="kpi-icon kpi-icon-alt" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8Zm0 0c2-4 6-4 6-1.5S15 8 12 8Z" /></svg></span>
+              <h2>คะแนนที่ถูกใช้</h2>
+              <span class="kpi-delta" data-delta></span>
+            </div>
             <p class="kpi-value"><span data-num>–</span><small>คะแนน</small></p>
-            <p class="kpi-meta"><span data-delta></span><span data-sub></span></p>
+            <p class="kpi-meta" data-sub></p>
+            <div class="spark spark-alt" data-spark aria-hidden="true"></div>
           </article>
           <article class="kpi" id="kpi-outstanding">
-            <h2>คะแนนคงค้างในระบบ</h2>
+            <div class="kpi-top">
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5 14.9 8.4l6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9L12 2.5Z" /></svg></span>
+              <h2>คะแนนคงค้างในระบบ</h2>
+            </div>
             <p class="kpi-value"><span data-num>–</span><small>คะแนน</small></p>
-            <p class="kpi-meta"><span data-sub></span></p>
+            <p class="kpi-meta" data-sub></p>
           </article>
         </section>
 
@@ -80,10 +109,15 @@
               <h2>แก้วที่รับต่อวัน</h2>
               <p class="muted" id="series-caption"></p>
             </div>
-            <button type="button" class="link-btn" id="series-table-toggle" aria-expanded="false">ดูเป็นตาราง</button>
+            <dl class="chart-stats" id="series-stats"></dl>
           </div>
           <div class="chart" id="series-chart" role="img" aria-label="กราฟจำนวนแก้วที่รับต่อวัน"></div>
-          <div class="table-wrap" id="series-table" hidden></div>
+          <div class="card-foot">
+            <span class="legend-inline"><i class="sw sw-avg" aria-hidden="true"></i>เส้นประ = ค่าเฉลี่ยต่อวัน</span>
+            <span class="spacer"></span>
+            <button type="button" class="link-btn" id="series-table-toggle" aria-expanded="false">ดูเป็นตาราง</button>
+          </div>
+          <div class="table-wrap table-scroll" id="series-table" hidden></div>
         </section>
 
         <div class="grid-2">
@@ -91,7 +125,7 @@
             <div class="card-head">
               <div>
                 <h2>ช่วงเวลาที่มีคนใช้เครื่อง</h2>
-                <p class="muted">จำนวนแก้วตามวันและชั่วโมง</p>
+                <p class="muted" id="heatmap-caption">จำนวนแก้วตามวันและชั่วโมง</p>
               </div>
             </div>
             <div class="heatmap" id="heatmap"></div>
@@ -112,7 +146,7 @@
         <div class="grid-3">
           <section class="card">
             <div class="card-head"><h2>เครื่องรับแก้ว</h2></div>
-            <ul class="bars" id="machines"></ul>
+            <ul class="machines" id="machines"></ul>
           </section>
           <section class="card">
             <div class="card-head"><h2>สิทธิประโยชน์ยอดนิยม</h2></div>
@@ -130,13 +164,17 @@
               <h2>สมาชิก</h2>
               <p class="muted" id="members-caption"></p>
             </div>
-            <input id="member-search" class="search" type="search" placeholder="ค้นหาชื่อ / Member ID / เบอร์" aria-label="ค้นหาสมาชิก" />
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+              <input id="member-search" class="search" type="search" placeholder="ค้นหาชื่อ / Member ID / เบอร์" aria-label="ค้นหาสมาชิก" />
+            </label>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap table-scroll">
             <table class="table" id="members">
               <thead>
                 <tr>
                   <th data-sort="name">สมาชิก</th>
+                  <th>ระดับ</th>
                   <th data-sort="cups" class="num">แก้ว</th>
                   <th data-sort="earned" class="num">ได้คะแนน</th>
                   <th data-sort="redeemed" class="num">ใช้ไป</th>
