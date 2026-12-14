@@ -88,7 +88,7 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// อยู่หลัง Cloudflare Tunnel (https) -> ใส่ Secure ให้คุกกี้
-fn is_https(headers: &HeaderMap) -> bool {
+pub(crate) fn is_https(headers: &HeaderMap) -> bool {
     headers
         .get("x-forwarded-proto")
         .and_then(|v| v.to_str().ok())

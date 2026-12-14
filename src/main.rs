@@ -1,10 +1,14 @@
-// CupCare Owner Dashboard (Rust)
-// - อ่านฐานข้อมูล PostgreSQL ตัวเดียวกับแอปผู้ใช้ (CupCare / server.js) — ไม่ต้องแก้แอปผู้ใช้
-// - หน้าเว็บ (web/) ฝังอยู่ในไฟล์ binary ไฟล์เดียว
-// - อัปเดต Real-time ผ่าน PostgreSQL LISTEN/NOTIFY -> Server-Sent Events
+// CupDash — เซิร์ฟเวอร์กลางรวมทุกอย่างของระบบ CupCare (Rust Binary เดียวจบ)
+// - สร้างตารางฐานข้อมูล PostgreSQL ทั้ง 6 ตาราง + ข้อมูลตั้งต้นให้อัตโนมัติ
+// - รับค่าสแกน QR และนับแก้วจากบอร์ด ESP32 (/api/machine/*) + CLI ออกรหัสเครื่อง (`cupdash machine-key`)
+// - ระบบสมาชิก: สมัคร/เข้าสู่ระบบด้วยอีเมล + รหัสผ่าน และออก QR Code ให้เครื่องรับแก้ว (/api/member/*)
+// - ให้บริการ API + Offline Queue Sync + Real-time SSE กับหน้าเว็บผู้ใช้บน Cloudflare Pages (/api/state, /api/sync, /api/stream)
+// - หน้าเว็บ Owner Dashboard (web/) ฝังอยู่ในไฟล์ binary ไฟล์เดียว พร้อม Real-time LISTEN/NOTIFY
 mod api;
 mod auth;
+mod cupcare;
 mod live;
+mod member;
 mod web;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
@@ -22,13 +26,17 @@ pub struct AppState {
     pub sessions: auth::Sessions,
     pub admin_password: String,
     pub live: live::Live,
+    pub allow_demo_reset: bool,
+    pub user_hub: cupcare::UserHub,
 }
 
 pub type Shared = Arc<AppState>;
 
 #[tokio::main]
 async fn main() {
-    let _ = dotenvy::dotenv();
+    if dotenvy::dotenv().is_err() {
+        let _ = dotenvy::from_path("/opt/cupdash/.env");
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -36,26 +44,36 @@ async fn main() {
         )
         .init();
 
-    let admin_password = std::env::var("ADMIN_PASSWORD").unwrap_or_default();
-    if admin_password.chars().count() < 8 {
-        eprintln!("[config] ต้องตั้ง ADMIN_PASSWORD ใน .env (อย่างน้อย 8 ตัวอักษร) ก่อนเปิดแดชบอร์ด");
-        std::process::exit(1);
-    }
-    let port: u16 = env_or("PORT", "3001").parse().expect("PORT ต้องเป็นตัวเลข");
-    let host = env_or("HOST", "0.0.0.0");
-    let tz = env_or("APP_TZ", "Asia/Bangkok");
-
-    // ใช้ DATABASE_URL ถ้ามี ไม่เช่นนั้นอ่าน PGHOST / PGPORT / PGUSER / PGPASSWORD / PGDATABASE (เหมือน server.js)
+    // ใช้ DATABASE_URL ถ้ามี ไม่เช่นนั้นอ่าน PGHOST / PGPORT / PGUSER / PGPASSWORD / PGDATABASE
     let options: PgConnectOptions = match std::env::var("DATABASE_URL") {
         Ok(url) if !url.is_empty() => url.parse().expect("DATABASE_URL ไม่ถูกต้อง"),
         _ => PgConnectOptions::new(),
     };
     let pool = PgPoolOptions::new()
-        .max_connections(env_or("PGPOOL_MAX", "8").parse().unwrap_or(8))
+        .max_connections(env_or("PGPOOL_MAX", "10").parse().unwrap_or(10))
         .acquire_timeout(Duration::from_secs(5))
         .connect_lazy_with(options);
 
-    wait_for_tables(&pool).await;
+    // โหมด CLI สำหรับจัดการรหัสเครื่อง ESP32: `cupdash machine-key ...`
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("machine-key") {
+        cupcare::init_database(&pool).await;
+        cupcare::cli_machine_key(&pool, &args[2..]).await;
+        return;
+    }
+
+    let admin_password = std::env::var("ADMIN_PASSWORD").unwrap_or_default();
+    if admin_password.chars().count() < 8 {
+        eprintln!("[config] ต้องตั้ง ADMIN_PASSWORD ใน .env (อย่างน้อย 8 ตัวอักษร) ก่อนเปิดแดชบอร์ด");
+        std::process::exit(1);
+    }
+    let port: u16 = env_or("PORT", "3000").parse().expect("PORT ต้องเป็นตัวเลข");
+    let host = env_or("HOST", "0.0.0.0");
+    let tz = env_or("APP_TZ", "Asia/Bangkok");
+    let allow_demo_reset = std::env::var("ALLOW_DEMO_RESET").is_ok_and(|v| v == "true");
+
+    // สร้างตารางทั้งหมด + ข้อมูลตั้งต้นให้อัตโนมัติ (รอจนกว่า PostgreSQL พร้อม)
+    cupcare::init_database(&pool).await;
 
     let live = live::Live::new();
     let triggers_ok = live::install_triggers(&pool).await;
@@ -66,21 +84,45 @@ async fn main() {
         live::spawn_poller(pool.clone(), live.clone());
     }
 
+    let user_hub = cupcare::UserHub::new();
+    // ถ้ามีการแก้ตารางใน Adminer โดยตรง ให้แจ้งหน้าเว็บผู้ใช้โหลดข้อมูลใหม่ด้วย
+    {
+        let mut rx = live.subscribe();
+        let hub = user_hub.clone();
+        tokio::spawn(async move {
+            while let Ok(msg) = rx.recv().await {
+                if msg.contains("\"users\"") || msg.contains("\"rewards\"") || msg.contains("\"RESYNC\"") {
+                    hub.notify_changed("*");
+                }
+            }
+        });
+    }
+
     let state: Shared = Arc::new(AppState {
         pool,
         tz,
         sessions: auth::Sessions::default(),
         admin_password,
         live,
+        allow_demo_reset,
+        user_hub,
     });
     auth::spawn_session_sweeper(state.clone());
+    member::spawn_sweeper(state.pool.clone());
 
     let protected = api::routes()
         .route("/events", get(live::events))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_session));
 
-    let api = Router::new()
+    let health_route = Router::new()
         .route("/health", get(api::health))
+        .layer(cupcare::cors_layer());
+
+    let api = Router::new()
+        .merge(health_route)
+        .merge(cupcare::user_routes(state.clone()))
+        .nest("/member", member::routes(state.clone()))
+        .nest("/machine", cupcare::machine_routes(state.clone()))
         .route("/login", axum::routing::post(auth::login))
         .route("/logout", axum::routing::post(auth::logout))
         .merge(protected)
@@ -94,7 +136,7 @@ async fn main() {
 
     let addr: SocketAddr = format!("{host}:{port}").parse().expect("HOST/PORT ไม่ถูกต้อง");
     let listener = tokio::net::TcpListener::bind(addr).await.expect("เปิดพอร์ตไม่ได้");
-    tracing::info!("CupCare Dashboard พร้อมใช้งานที่ http://{addr}");
+    tracing::info!("CupDash Unified Server พร้อมใช้งานที่ http://{addr}");
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await
@@ -103,30 +145,6 @@ async fn main() {
 
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_string())
-}
-
-/// ตารางถูกสร้างโดยแอปผู้ใช้ (server.js) — ถ้ายังไม่มี ให้รอจนกว่าจะพร้อม (เหมือน server.js ที่รอ DB)
-async fn wait_for_tables(pool: &PgPool) {
-    let mut attempt: u64 = 1;
-    loop {
-        let res: Result<(bool,), _> = sqlx::query_as(
-            "SELECT to_regclass('public.users') IS NOT NULL AND to_regclass('public.cup_returns') IS NOT NULL
-                AND to_regclass('public.redemptions') IS NOT NULL AND to_regclass('public.rewards') IS NOT NULL",
-        )
-        .fetch_one(pool)
-        .await;
-        match res {
-            Ok((true,)) => {
-                tracing::info!("[db] ready");
-                return;
-            }
-            Ok((false,)) => tracing::warn!("[db] ยังไม่พบตารางของ CupCare — เปิดแอปผู้ใช้ (server.js) ครั้งแรกเพื่อสร้างตาราง"),
-            Err(e) => tracing::warn!("[db] เชื่อมต่อไม่ได้ (ครั้งที่ {attempt}): {e}"),
-        }
-        let wait = (attempt * 2).min(30);
-        tokio::time::sleep(Duration::from_secs(wait)).await;
-        attempt += 1;
-    }
 }
 
 async fn shutdown_signal() {
