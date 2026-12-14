@@ -53,6 +53,10 @@ impl Live {
         // ไม่มีหน้าเว็บเปิดอยู่ = ไม่มีผู้รับ -> ไม่เป็นไร
         let _ = self.tx.send(payload);
     }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<String> {
+        self.tx.subscribe()
+    }
 }
 
 /// สร้าง trigger ส่ง NOTIFY (ทำซ้ำได้ปลอดภัย) — คืน false ถ้าสิทธิ์ไม่พอ

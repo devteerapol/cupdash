@@ -11,11 +11,15 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tower-http = { version = "0.6", features = ["compression-gzip", "compression-br"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "compression-br", "cors"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 futures-util = { version = "0.3", default-features = false }
 dotenvy = "0.15"
 rand = "0.9"
+sha2 = "0.10"
+argon2 = "0.5"
+hex = "0.4"
+base64 = "0.22"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
