@@ -2,9 +2,11 @@
 // - สมัครสมาชิก / เข้าสู่ระบบด้วยอีเมล + รหัสผ่าน (เก็บรหัสผ่านแบบ Argon2id)
 // - session เก็บใน PostgreSQL (เก็บเฉพาะ SHA-256 ของ token) ส่งให้เบราว์เซอร์ผ่านคุกกี้ HttpOnly
 //   -> รีสตาร์ตเซิร์ฟเวอร์แล้วสมาชิกยังไม่หลุดจากระบบ
-// - QR Code สำหรับเครื่องรับแก้วออกโดยเซิร์ฟเวอร์เท่านั้น และมีอายุ 3 นาที
-//   (เครื่องจะไม่ยอมรับ QR ที่เซิร์ฟเวอร์ไม่ได้ออกให้ จึงปลอม QR จากรหัสสมาชิกไม่ได้)
-use std::time::Duration;
+// - QR Code สำหรับเครื่องรับแก้ว: มือถือสร้างเองได้โดยไม่ต้องใช้เน็ต (แบบเดียวกับ OTP)
+//   token = HMAC-SHA256(รหัสลับ QR ของสมาชิก, ช่วงเวลา 30 วินาที) แปลงเป็น 8 ตัวอักษร
+//   รหัสลับอยู่เฉพาะในมือถือที่เข้าสู่ระบบแล้วกับเซิร์ฟเวอร์ -> ปลอม QR จากรหัสสมาชิกไม่ได้
+//   ต้องตรงกับ src/utils/qrToken.js ของแอปผู้ใช้
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -16,12 +18,14 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use rand::RngCore;
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::PgPool;
+
+use sha2::{Digest, Sha256};
 
 use crate::{
     Shared, auth,
@@ -30,8 +34,11 @@ use crate::{
 
 const COOKIE: &str = "cupcare_member";
 const SESSION_DAYS: i32 = 30;
-/// อายุ QR Code ก่อนถูกสแกน (หน้าเว็บแจ้งผู้ใช้ว่า "QR มีอายุ 3 นาที")
-const QR_TTL_SECS: f64 = 180.0;
+/// ช่วงเวลาของ QR token (วินาที)
+const QR_STEP_SECS: u64 = 30;
+/// รับ token ย้อนหลังได้ 6 ช่วง (3 นาที — หน้าเว็บแจ้งผู้ใช้ว่า "QR มีอายุ 3 นาที") และล่วงหน้า 1 ช่วง เผื่อนาฬิกามือถือเร็ว
+const QR_STEPS_BACK: u64 = 6;
+const QR_STEPS_AHEAD: u64 = 1;
 /// รายการที่แลกแก้วเสร็จแล้วนานกว่านี้ จะตอบเป็น "expired" เพื่อให้หน้าเว็บออก QR ใหม่ แทนการแสดงผลเดิมซ้ำ
 const COMPLETED_VISIBLE_SECS: f64 = 600.0;
 const PASSWORD_MIN: usize = 10;
@@ -52,13 +59,10 @@ CREATE TABLE IF NOT EXISTS member_sessions (
 );
 CREATE INDEX IF NOT EXISTS member_sessions_user_idx ON member_sessions (user_id);
 
-CREATE TABLE IF NOT EXISTS member_qr_tokens (
-  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token      TEXT NOT NULL,
-  issued_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at TIMESTAMPTZ NOT NULL,
-  PRIMARY KEY (user_id, token)
-);
+-- รหัสลับสำหรับสร้าง QR ในมือถือ (hex 64 ตัว) สร้างให้ตอนสมัคร หรือครั้งแรกที่ขอข้อมูลสมาชิก
+ALTER TABLE users ADD COLUMN IF NOT EXISTS qr_secret TEXT;
+-- ตาราง QR ที่เซิร์ฟเวอร์ออกให้ (แบบเดิม) ไม่ใช้แล้ว — เก็บแค่ token อายุ 3 นาที ลบได้ปลอดภัย
+DROP TABLE IF EXISTS member_qr_tokens;
 "#;
 
 /// สมาชิกที่เข้าสู่ระบบแล้ว (ใส่ลงใน request โดย require_member)
@@ -73,6 +77,63 @@ pub fn random_code(len: usize) -> String {
     let mut bytes = vec![0u8; len];
     rand::rng().fill_bytes(&mut bytes);
     bytes.iter().map(|b| CODE_ALPHABET[usize::from(*b) % CODE_ALPHABET.len()] as char).collect()
+}
+
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut block = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let pad = |byte: u8| block.map(|b| b ^ byte);
+    let inner = Sha256::new().chain_update(pad(0x36)).chain_update(message).finalize();
+    Sha256::new().chain_update(pad(0x5c)).chain_update(inner).finalize().into()
+}
+
+/// token ของช่วงเวลา `step` (8 ตัวอักษรจาก CODE_ALPHABET)
+fn qr_token_at(secret: &[u8], step: u64) -> String {
+    let mac = hmac_sha256(secret, &step.to_be_bytes());
+    mac[..8].iter().map(|b| CODE_ALPHABET[usize::from(*b) % CODE_ALPHABET.len()] as char).collect()
+}
+
+fn qr_token_matches(secret_hex: &str, token: &str, now_secs: u64) -> bool {
+    let Ok(secret) = hex::decode(secret_hex) else {
+        return false;
+    };
+    let now = now_secs / QR_STEP_SECS;
+    let mut matched = false;
+    for step in now.saturating_sub(QR_STEPS_BACK)..=now + QR_STEPS_AHEAD {
+        // ตรวจครบทุกช่วงเสมอ (ไม่หยุดกลางทาง) เวลาตอบจึงไม่บอกว่าตรงช่วงไหน
+        matched |= qr_token_at(&secret, step) == token;
+    }
+    matched
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
+fn new_qr_secret() -> String {
+    let mut raw = [0u8; 32];
+    rand::rng().fill_bytes(&mut raw);
+    hex::encode(raw)
+}
+
+/// รหัสลับ QR ของสมาชิก (สร้างให้ถ้ายังไม่มี) — ส่งให้มือถือใน /api/state
+pub async fn qr_secret(pool: &PgPool, user_id: &str) -> Result<Option<String>, sqlx::Error> {
+    // อัปเดตเฉพาะตอนยังไม่มีรหัส: trigger real-time ของตาราง users จะได้ไม่ทำงานทุกครั้งที่โหลดข้อมูล
+    sqlx::query("UPDATE users SET qr_secret = $2 WHERE id = $1 AND qr_secret IS NULL")
+        .bind(user_id)
+        .bind(new_qr_secret())
+        .execute(pool)
+        .await?;
+    let row: Option<(Option<String>,)> = sqlx::query_as("SELECT qr_secret FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.and_then(|(s,)| s))
 }
 
 fn valid_code(s: &str) -> bool {
@@ -194,14 +255,15 @@ async fn register(pool: &PgPool, email: &str, password: String, name: &str) -> R
     for _ in 0..5 {
         let user_id = format!("CC-{}", random_code(8));
         let res = sqlx::query(
-            r#"INSERT INTO users (id, name, short_name, email, password_hash)
-               VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"#,
+            r#"INSERT INTO users (id, name, short_name, email, password_hash, qr_secret)
+               VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING"#,
         )
         .bind(&user_id)
         .bind(name)
         .bind(&short_name)
         .bind(email)
         .bind(&hash)
+        .bind(new_qr_secret())
         .execute(pool)
         .await
         .map_err(db_err_response)?;
@@ -296,34 +358,6 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap) -> Response {
 
 // ---------- QR Code สำหรับเครื่องรับแก้ว ----------
 
-/// ออก QR token ใหม่ให้สมาชิก (หน้าเว็บแสดงเป็น CUPCARE:v1:<userId>:<token>)
-async fn issue_qr(State(state): State<Shared>, Extension(member): Extension<Member>) -> Response {
-    for _ in 0..3 {
-        let token = random_code(8);
-        let row: Result<Option<(i64,)>, sqlx::Error> = sqlx::query_as(
-            r#"INSERT INTO member_qr_tokens (user_id, token, expires_at)
-               VALUES ($1, $2, now() + make_interval(secs => $3))
-               ON CONFLICT DO NOTHING
-               RETURNING (extract(epoch FROM expires_at) * 1000)::bigint"#,
-        )
-        .bind(&member.user_id)
-        .bind(&token)
-        .bind(QR_TTL_SECS)
-        .fetch_optional(&state.pool)
-        .await;
-        match row {
-            Ok(Some((expires_at,))) => {
-                return no_store(
-                    Json(json!({ "token": token, "userId": member.user_id, "expiresAt": expires_at })).into_response(),
-                );
-            }
-            Ok(None) => continue,
-            Err(e) => return db_err_response(e),
-        }
-    }
-    error(StatusCode::INTERNAL_SERVER_ERROR, "ออก QR Code ไม่สำเร็จ")
-}
-
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct QrQuery {
@@ -367,46 +401,34 @@ async fn qr_status(
             "quantity": quantity,
             "pointsEarned": points.or(quantity.map(|n| n * POINTS_PER_CUP)),
         }),
-        Ok(None) => {
-            let issued: Result<Option<(bool,)>, sqlx::Error> =
-                sqlx::query_as("SELECT expires_at > now() FROM member_qr_tokens WHERE user_id = $1 AND token = $2")
-                    .bind(&member.user_id)
-                    .bind(&q.token)
-                    .fetch_optional(&state.pool)
-                    .await;
-            match issued {
-                Err(e) => return db_err_response(e),
-                Ok(Some((true,))) => json!({ "token": q.token, "status": "waiting" }),
-                Ok(_) => json!({ "token": q.token, "status": "expired" }),
-            }
-        }
+        // ยังไม่ถูกสแกน: ยังอยู่ในอายุ 3 นาทีหรือไม่
+        Ok(None) => match qr_token_valid(&state.pool, &member.user_id, &q.token).await {
+            Ok(true) => json!({ "token": q.token, "status": "waiting" }),
+            Ok(false) => json!({ "token": q.token, "status": "expired" }),
+            Err(e) => return db_err_response(e),
+        },
     };
     no_store(Json(body).into_response())
 }
 
-/// ใช้ตอนเครื่องสแกน: QR นี้เซิร์ฟเวอร์ออกให้สมาชิกคนนี้จริง และยังไม่หมดอายุ
+/// ใช้ตอนเครื่องสแกน: token นี้สร้างจากรหัสลับ QR ของสมาชิกคนนี้ และยังอยู่ในอายุ 3 นาที
 pub async fn qr_token_valid(pool: &PgPool, user_id: &str, token: &str) -> Result<bool, sqlx::Error> {
-    let row: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM member_qr_tokens WHERE user_id = $1 AND token = $2 AND expires_at > now()")
-            .bind(user_id)
-            .bind(token)
-            .fetch_optional(pool)
-            .await?;
-    Ok(row.is_some())
+    let row: Option<(Option<String>,)> = sqlx::query_as("SELECT qr_secret FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row
+        .and_then(|(secret,)| secret)
+        .is_some_and(|secret| qr_token_matches(&secret, token, now_secs())))
 }
 
-/// ลบ session และ QR token ที่หมดอายุทุก 10 นาที
+/// ลบ session ที่หมดอายุทุก 10 นาที
 pub fn spawn_sweeper(pool: PgPool) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(600));
         loop {
             tick.tick().await;
-            let res = sqlx::raw_sql(
-                "DELETE FROM member_sessions WHERE expires_at < now(); \
-                 DELETE FROM member_qr_tokens WHERE expires_at < now() - interval '1 hour';",
-            )
-            .execute(&pool)
-            .await;
+            let res = sqlx::query("DELETE FROM member_sessions WHERE expires_at < now()").execute(&pool).await;
             if let Err(e) = res {
                 tracing::warn!("[member] ลบ session ที่หมดอายุไม่สำเร็จ: {e}");
             }
@@ -416,7 +438,7 @@ pub fn spawn_sweeper(pool: PgPool) {
 
 pub fn routes(state: Shared) -> Router<Shared> {
     let protected = Router::new()
-        .route("/qr", post(issue_qr).get(qr_status))
+        .route("/qr", get(qr_status))
         .route_layer(middleware::from_fn_with_state(state, require_member));
     Router::new()
         .route("/login", post(login))
@@ -447,6 +469,44 @@ mod tests {
             let code = random_code(8);
             assert!(valid_code(&code), "{code}");
         }
+    }
+
+    #[test]
+    fn hmac_matches_rfc4231() {
+        // RFC 4231 test case 2
+        let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(hex::encode(mac), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        // คีย์ยาวกว่า 1 block (RFC 4231 test case 6)
+        let mac = hmac_sha256(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First");
+        assert_eq!(hex::encode(mac), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+    }
+
+    /// ค่าเดียวกับ tests/qrToken.test.js ของแอปผู้ใช้ — สองฝั่งต้องคำนวณ token ได้ตรงกัน
+    #[test]
+    fn qr_token_matches_app() {
+        let secret = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let bytes = hex::decode(secret).unwrap();
+        assert_eq!(qr_token_at(&bytes, 59_999_999), "ATRKG2YA");
+    }
+
+    #[test]
+    fn qr_token_window() {
+        let secret = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let bytes = hex::decode(secret).unwrap();
+        let now = 1_800_000_000u64;
+        let step = now / QR_STEP_SECS;
+        let current = qr_token_at(&bytes, step);
+        assert!(qr_token_matches(secret, &current, now));
+        // สร้างไว้ 3 นาทีก่อน ยังใช้ได้ / เก่ากว่านั้นใช้ไม่ได้
+        assert!(qr_token_matches(secret, &qr_token_at(&bytes, step - 6), now));
+        assert!(!qr_token_matches(secret, &qr_token_at(&bytes, step - 7), now));
+        // นาฬิกามือถือเร็ว 1 ช่วงยังใช้ได้ / 2 ช่วงไม่ได้
+        assert!(qr_token_matches(secret, &qr_token_at(&bytes, step + 1), now));
+        assert!(!qr_token_matches(secret, &qr_token_at(&bytes, step + 2), now));
+        // รหัสลับของคนอื่น
+        let other = "ff".repeat(32);
+        assert!(!qr_token_matches(&other, &current, now));
+        assert!(valid_code(&current));
     }
 
     #[test]

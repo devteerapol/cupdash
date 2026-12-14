@@ -93,6 +93,21 @@ journalctl -u cupdash -f      # ดู log
 
 ### อัปเดตเวอร์ชัน
 
+CT 100 มี RAM 1 GB / 1 core คอมไพล์ Rust ช้าและอาจ RAM ไม่พอ — แนะนำให้ build บนคอมแล้วส่งไฟล์เดียวขึ้นไป
+(build เป็น static binary แบบ musl รันได้ทุก Debian ไม่ขึ้นกับเวอร์ชัน glibc)
+
+```bash
+# บนคอม (WSL Ubuntu) — ครั้งแรก: rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+scp target/x86_64-unknown-linux-musl/release/cupdash root@<IP pve>:/root/cupdash-linux
+
+# บนเครื่องแม่ pve
+pct push 100 /root/cupdash-linux /usr/local/bin/cupdash --perms 755
+pct exec 100 -- systemctl restart cupdash
+```
+
+หรือ build ใน CT 100 เองก็ได้ (ช้ากว่า):
+
 ```bash
 cd /opt/cupdash && git pull && cargo build --release
 install -m 755 target/release/cupdash /usr/local/bin/cupdash

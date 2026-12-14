@@ -378,8 +378,11 @@ pub async fn init_database(pool: &PgPool) {
             sqlx::raw_sql(SCHEMA_SQL).execute(&mut *tx).await?;
             sqlx::raw_sql(member::SCHEMA_SQL).execute(&mut *tx).await?;
 
+            // บัญชีตัวอย่าง CC-0001 พร้อมประวัติปลอม สร้างเฉพาะโหมดสาธิต (ALLOW_DEMO_RESET=true)
+            // ระบบใช้งานจริงเริ่มจากไม่มีสมาชิก — ไม่สร้างบัญชีตัวอย่างกลับมาเมื่อล้างข้อมูลแล้วรีสตาร์ต
+            let demo = std::env::var("ALLOW_DEMO_RESET").is_ok_and(|v| v == "true");
             let has_users: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM users LIMIT 1").fetch_optional(&mut *tx).await?;
-            if has_users.is_none() {
+            if demo && has_users.is_none() {
                 sqlx::query(
                     r#"INSERT INTO users (id, name, short_name, phone, email, member_since)
                        VALUES ('CC-0001', 'คุณผู้ใช้ตัวอย่าง', 'คุณผู้ใช้', '08X-XXX-0001', 'demo@cupcare.example', '2026-10-01'::date)"#,
@@ -621,6 +624,12 @@ struct UserState {
     cup_history: Vec<UserStateCup>,
     redemptions: Vec<UserStateRedemption>,
     policy: Value,
+    /// รหัสลับให้มือถือสร้าง QR เองได้แม้ไม่มีเน็ต (ส่งเฉพาะให้เจ้าของบัญชีที่เข้าสู่ระบบแล้ว)
+    #[serde(rename = "qrKey")]
+    qr_key: Option<String>,
+    /// เวลาของเซิร์ฟเวอร์ (ms) ให้มือถือปรับนาฬิกาตอนสร้าง QR
+    #[serde(rename = "serverTime")]
+    server_time: u64,
 }
 
 async fn fetch_user_state(pool: &PgPool, user_id: &str, tz: &str) -> Result<Option<UserState>, sqlx::Error> {
@@ -664,9 +673,10 @@ async fn fetch_user_state(pool: &PgPool, user_id: &str, tz: &str) -> Result<Opti
     .bind(tz)
     .fetch_all(pool);
 
-    let (rewards, cup_history, redemptions) = tokio::try_join!(rewards, cups, redemptions)?;
+    let (rewards, cup_history, redemptions, qr_key) =
+        tokio::try_join!(rewards, cups, redemptions, member::qr_secret(pool, user_id))?;
     let policy = json!({ "pointsPerCup": POINTS_PER_CUP, "silver": TIER_SILVER, "gold": TIER_GOLD });
-    Ok(Some(UserState { user, rewards, cup_history, redemptions, policy }))
+    Ok(Some(UserState { user, rewards, cup_history, redemptions, policy, qr_key, server_time: now_ms() }))
 }
 
 // ---------- User Mobile Endpoints (/api/state, /api/sync, /api/reset, /api/stream) ----------
@@ -960,7 +970,7 @@ async fn machine_scan(
 
     let session_id = format!("QR-{uid}-{token}");
 
-    // QR ต้องออกโดยเซิร์ฟเวอร์ (/api/member/qr) และยังไม่หมดอายุ — ยกเว้นเครื่องเดิมส่งคำขอซ้ำ (มีรายการอยู่แล้ว)
+    // QR ต้องสร้างจากรหัสลับ QR ของสมาชิกคนนี้ และยังไม่เกิน 3 นาที — ยกเว้นเครื่องเดิมส่งคำขอซ้ำ (มีรายการอยู่แล้ว)
     let already_scanned: Option<(i32,)> = match sqlx::query_as("SELECT 1 FROM machine_sessions WHERE id = $1")
         .bind(&session_id)
         .fetch_optional(&state.pool)
